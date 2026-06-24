@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkoutType {
+  UPPER
+  LOWER
+  FULLBODY
+  ARMSSHOULDER
+  ANTERIOR
+  POSTERIOR
+  PUSH
+  PULL
+  LEGS
+}
+
+enum MuscleGroup {
+  CHEST
+  BACK
+  SHOULDERS
+  BICEPS
+  TRICEPS
+  FOREARMS
+  QUADS
+  HAMSTRINGS
+  GLUTES
+  CALVES
+  ABS
+  CARDIO
+}
+
+enum EquipmentType {
+  BARBELL
+  DUMBBELL
+  CABLE
+  MACHINE
+  BODYWEIGHT
+  SMITH_MACHINE
+  OTHER
+}
+
+enum Side {
+  LEFT
+  RIGHT
+  BOTH
+}
+
+model ExerciseLibrary {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  muscleGroup   MuscleGroup
+  equipment     EquipmentType
+  isUnilateral  Boolean  @default(false)
+  description   String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  workoutExercises WorkoutExercise[]
+  replacedBy       WorkoutExercise[] @relation("ReplacementExercise")
+}
+
+model IntensityTechnique {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  workSets    WorkSet[]
+}
+
+model WorkoutSession {
+  id          String       @id @default(cuid())
+  name        String?
+  date        DateTime     @db.Date
+  type        WorkoutType
+  notes       String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  exercises   WorkoutExercise[]
+
+  @@index([date])
+  @@index([type])
+}
+
+model WorkoutExercise {
+  id                String   @id @default(cuid())
+  sessionId         String
+  exerciseId        String
+  orderIndex        Int
+  replacementForId  String?
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  session           WorkoutSession   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  exercise          ExerciseLibrary  @relation(fields: [exerciseId], references: [id])
+  replacementFor    ExerciseLibrary? @relation("ReplacementExercise", fields: [replacementForId], references: [id])
+  sets              WorkSet[]
+
+  @@index([sessionId])
+  @@index([exerciseId])
+}
+
+model WorkSet {
+  id                    String              @id @default(cuid())
+  workoutExerciseId     String
+  setNumber             Int
+  weight                Float
+  reps                  Int
+  rir                   Int                 @default(0)
+  side                  Side                @default(BOTH)
+  intensityTechniqueId  String?
+  notes                 String?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  workoutExercise       WorkoutExercise     @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)
+  intensityTechnique    IntensityTechnique? @relation(fields: [intensityTechniqueId], references: [id])
+
+  @@unique([workoutExerciseId, setNumber])
+  @@index([workoutExerciseId])
+}

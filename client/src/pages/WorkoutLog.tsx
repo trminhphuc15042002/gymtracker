@@ -28,7 +28,7 @@ const WORKOUT_TYPES: WorkoutType[] = ['UPPER', 'LOWER', 'FULLBODY', 'ARMSSHOULDE
 export default function WorkoutLog() {
   const navigate = useNavigate();
   const { id } = useParams();
-  const { exercises, techniques, refreshExercises } = useApp();
+  const { exercises, techniques, loading, refreshExercises, refreshTechniques } = useApp();
   const isEditing = !!id;
 
   const [step, setStep] = useState(1);
@@ -131,8 +131,7 @@ export default function WorkoutLog() {
     if (!newIntensity.trim()) return;
     await api.intensity.create({ name: newIntensity.trim() });
     setNewIntensity('');
-    await refreshExercises(); // Also refreshes techniques via context
-    window.location.reload(); // Quick refresh to reload techniques
+    await refreshTechniques();
   };
 
   const handleSubmit = async () => {
@@ -165,7 +164,7 @@ export default function WorkoutLog() {
       navigate('/history');
     } catch (err) {
       console.error(err);
-      alert('Failed to save workout');
+      alert('Failed to save workout: ' + (err instanceof Error ? err.message : 'Unknown error'));
     } finally {
       setSaving(false);
     }
@@ -221,7 +220,7 @@ export default function WorkoutLog() {
         <div className="space-y-4">
           <div className="flex justify-between items-center">
             <h2 className="text-xl font-semibold">Exercises</h2>
-            <button onClick={() => setShowExercisePicker(true)} className="btn-primary flex items-center gap-2">
+            <button onClick={() => { setShowExercisePicker(true); if (exercises.length === 0) refreshExercises(); }} className="btn-primary flex items-center gap-2">
               <Plus className="w-4 h-4" /> Add Exercise
             </button>
           </div>
@@ -332,13 +331,11 @@ export default function WorkoutLog() {
                 <button onClick={() => addSet(exIdx)} className="btn-ghost text-sm flex items-center gap-1">
                   <Plus className="w-3 h-3" /> Add Set
                 </button>
-                {setIdx === 0 && (
-                  <div className="flex gap-2 ml-auto">
-                    <input placeholder="New technique..." className="text-sm py-1 px-2 w-36" value={newIntensity}
-                      onChange={e => setNewIntensity(e.target.value)} />
-                    <button onClick={handleAddIntensityTechnique} className="btn-ghost text-sm">+ Add</button>
-                  </div>
-                )}
+                <div className="flex gap-2 ml-auto">
+                  <input placeholder="New technique..." className="text-sm py-1 px-2 w-36" value={newIntensity}
+                    onChange={e => setNewIntensity(e.target.value)} />
+                  <button onClick={handleAddIntensityTechnique} className="btn-ghost text-sm">+ Add</button>
+                </div>
               </div>
             </div>
           ))}
@@ -373,7 +370,11 @@ export default function WorkoutLog() {
                   </span>
                 </button>
               ))}
-              {filteredExercises.length === 0 && <div className="text-center py-8 text-gray-500">No exercises found. Create a new one.</div>}
+              {filteredExercises.length === 0 && (
+                <div className="text-center py-8 text-gray-500">
+                  {loading ? 'Loading exercises...' : 'No exercises found. Create a new one.'}
+                </div>
+              )}
             </div>
             <button onClick={() => setShowExercisePicker(false)} className="btn-secondary mt-4 w-full">Done</button>
           </div>

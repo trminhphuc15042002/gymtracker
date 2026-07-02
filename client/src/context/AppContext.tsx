@@ -18,17 +18,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshExercises = async () => {
-    const data = await api.exercises.list();
-    setExercises(data);
+    try {
+      const data = await api.exercises.list();
+      setExercises(data);
+    } catch (e) {
+      console.error('Failed to load exercises:', e);
+    }
   };
 
   const refreshTechniques = async () => {
-    const data = await api.intensity.list();
-    setTechniques(data);
+    try {
+      const data = await api.intensity.list();
+      setTechniques(data);
+    } catch (e) {
+      console.error('Failed to load techniques:', e);
+    }
   };
 
   useEffect(() => {
-    Promise.all([refreshExercises(), refreshTechniques()]).finally(() => setLoading(false));
+    Promise.allSettled([refreshExercises(), refreshTechniques()]).finally(() => setLoading(false));
   }, []);
 
   return (

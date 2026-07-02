@@ -59,6 +59,9 @@ function parseSetValue(str: string | null | undefined): { weight: number; reps: 
 function detectSide(str: string): 'LEFT' | 'RIGHT' | 'BOTH' {
   if (!str) return 'BOTH';
   const s = str.toLowerCase();
+  if (s.startsWith('trái/phải') || s.startsWith('left/right') || s.includes('/')) {
+    return 'BOTH';
+  }
   if (s.startsWith('trái') || s.startsWith('left') || s.startsWith('trai')) return 'LEFT';
   if (s.startsWith('phải') || s.startsWith('right') || s.startsWith('phai')) return 'RIGHT';
   return 'BOTH';
@@ -97,20 +100,23 @@ function parseDate(header: string): Date | null {
 
 function detectMuscleGroup(exerciseName: string): string {
   const name = exerciseName.toLowerCase();
-  
-  if (name.includes('bench') || name.includes('press') && !name.includes('shoulder') && !name.includes('leg')) return 'CHEST';
-  if (name.includes('pec') || name.includes('chest') || name.includes('fly')) return 'CHEST';
-  if (name.includes('lat') || name.includes('pulldown') || name.includes('row') || name.includes('shrug') || name.includes('kelso')) return 'BACK';
-  if (name.includes('shoulder') || name.includes('lateral') || name.includes('rear fly') || name.includes('raise')) return 'SHOULDERS';
-  if (name.includes('curl') && !name.includes('reverse curl')) return 'BICEPS';
-  if (name.includes('tricep') || name.includes('press down') || name.includes('skull')) return 'TRICEPS';
-  if (name.includes('reverse curl')) return 'FOREARMS';
-  if (name.includes('squat') || name.includes('leg extension') || name.includes('leg press') || name.includes('lunge')) return 'QUADS';
+
+  // More specific checks first
   if (name.includes('leg curl') || name.includes('rdl') || name.includes('hamstring')) return 'HAMSTRINGS';
+  if (name.includes('calf raise') || name.includes('calf')) return 'CALVES';
+  if (name.includes('tricep') || name.includes('press down') || name.includes('skull') || name.includes('jv') || name.includes('jm press')) return 'TRICEPS';
+  if (name.includes('reverse curl') || name.includes('wrist')) return 'FOREARMS';
   if (name.includes('hip thrust') || name.includes('glute')) return 'GLUTES';
-  if (name.includes('calf')) return 'CALVES';
-  if (name.includes('crunch') || name.includes('ab')) return 'ABS';
-  
+  if (name.includes('crunch') || name.includes('ab wheel')) return 'ABS';
+  if (name.includes('deadhang') || name.includes('cardio')) return 'CARDIO';
+
+  // General checks
+  if ((name.includes('press') && !name.includes('shoulder') && !name.includes('leg')) || name.includes('bench') || name.includes('pec') || name.includes('chest') || (name.includes('fly') && !name.includes('rear fly'))) return 'CHEST';
+  if (name.includes('shoulder') || name.includes('lateral raise') || name.includes('rear fly') || name.includes('raise') && !name.includes('leg')) return 'SHOULDERS';
+  if (name.includes('lat') || name.includes('pulldown') || name.includes('row') || name.includes('shrug') || name.includes('kelso')) return 'BACK';
+  if (name.includes('curl')) return 'BICEPS';  // remaining curl = biceps
+  if (name.includes('squat') || name.includes('leg extension') || name.includes('leg press') || name.includes('lunge') || name.includes('abductor') || name.includes('adductor')) return 'QUADS';
+
   return 'CHEST'; // Default
 }
 
@@ -125,19 +131,37 @@ function detectEquipment(exerciseName: string): string {
   return 'OTHER';
 }
 
+function normalizeName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ');
+}
+
 async function findOrCreateExercise(name: string): Promise<string> {
-  const existing = await prisma.exerciseLibrary.findUnique({
-    where: { name: name.trim() },
+  const normalized = normalizeName(name);
+
+  const existing = await prisma.exerciseLibrary.findFirst({
+    where: { name: { equals: normalized } },
   });
   
   if (existing) return existing.id;
+
+  const existingCI = await prisma.exerciseLibrary.findFirst({
+    where: { name: { equals: normalized, mode: 'insensitive' } },
+  });
+  
+  if (existingCI) {
+    await prisma.exerciseLibrary.update({
+      where: { id: existingCI.id },
+      data: { name: normalized },
+    });
+    return existingCI.id;
+  }
   
   const created = await prisma.exerciseLibrary.create({
     data: {
-      name: name.trim(),
-      muscleGroup: detectMuscleGroup(name) as any,
-      equipment: detectEquipment(name) as any,
-      isUnilateral: name.toLowerCase().includes('trái') || name.toLowerCase().includes('phải'),
+      name: normalized,
+      muscleGroup: detectMuscleGroup(normalized) as any,
+      equipment: detectEquipment(normalized) as any,
+      isUnilateral: normalized.toLowerCase().includes('trái') || normalized.toLowerCase().includes('phải'),
     },
   });
   
@@ -385,4 +409,13 @@ importExcel(filePath)
     process.exit(1);
   });
 
-export { importExcel };
+export {
+  importExcel,
+  parseSetValue,
+  detectSide,
+  parseWorkoutType,
+  parseDate,
+  detectMuscleGroup,
+  detectEquipment,
+  normalizeName,
+};
